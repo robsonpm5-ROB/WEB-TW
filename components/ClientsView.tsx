@@ -20,6 +20,24 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
     client.cnpj.includes(searchTerm)
   );
 
+  const formatDocument = (value: string, type: 'CPF' | 'CNPJ') => {
+    const raw = value.replace(/\D/g, '');
+    if (type === 'CPF') {
+      return raw
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d{1,2})$/, '$1-$2')
+        .substring(0, 14);
+    } else {
+      return raw
+        .replace(/(\d{2})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d)/, '$1/$2')
+        .replace(/(\d{4})(\d{1,2})$/, '$1-$2')
+        .substring(0, 18);
+    }
+  };
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -50,7 +68,7 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
             importedClients.push({
               id: Math.random().toString(36).substr(2, 9),
               name: name,
-              cnpj: cnpj || 'Não informado',
+              cnpj: cnpj || '',
               taxRegime: regime || 'Simples Nacional',
               level: level || 'Não definido',
               contactEmail: 'importado@sistema.com'
@@ -75,11 +93,31 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
   };
 
   const handleEditClick = (client: Client) => {
-    // Detectar se é CPF ou CNPJ baseado no conteúdo (limpo de pontos e traços)
     const rawValue = client.cnpj.replace(/\D/g, '');
-    setDocType(rawValue.length <= 11 ? 'CPF' : 'CNPJ');
-    setEditingClient({ ...client });
+    const detectedType = rawValue.length <= 11 ? 'CPF' : 'CNPJ';
+    setDocType(detectedType);
+    setEditingClient({ 
+      ...client, 
+      cnpj: formatDocument(client.cnpj, detectedType) 
+    });
     setIsEditModalOpen(true);
+  };
+
+  const handleDocTypeChange = (newType: 'CPF' | 'CNPJ') => {
+    setDocType(newType);
+    if (editingClient) {
+      setEditingClient({
+        ...editingClient,
+        cnpj: formatDocument(editingClient.cnpj, newType)
+      });
+    }
+  };
+
+  const handleDocumentInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (editingClient) {
+      const formatted = formatDocument(e.target.value, docType);
+      setEditingClient({ ...editingClient, cnpj: formatted });
+    }
   };
 
   const handleUpdateSubmit = (e: React.FormEvent) => {
@@ -96,7 +134,7 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm transition-all">
         <div>
           <h2 className="text-xl font-bold text-slate-800 dark:text-white">Gerenciamento de Clientes</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Visualize e gerencie a base de dados das empresas</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Visualize e gerencie a base de dados das empresas e pessoas físicas</p>
         </div>
         
         <div className="flex flex-wrap gap-3">
@@ -118,7 +156,7 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
             <span className="material-icons-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
             <input 
               type="text"
-              placeholder="Buscar por nome ou CNPJ..."
+              placeholder="Buscar por nome ou documento..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-2 rounded-lg border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-sm focus:ring-primary focus:border-primary transition-all"
@@ -135,8 +173,8 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
           <table className="w-full text-left text-sm border-collapse min-w-[800px]">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
-                <th className="px-6 py-4 font-bold uppercase tracking-wider">Empresa</th>
-                <th className="px-6 py-4 font-bold uppercase tracking-wider">Documento</th>
+                <th className="px-6 py-4 font-bold uppercase tracking-wider">Empresa / Pessoa</th>
+                <th className="px-6 py-4 font-bold uppercase tracking-wider">Identificação</th>
                 <th className="px-6 py-4 font-bold uppercase tracking-wider">Regime Tributário</th>
                 <th className="px-6 py-4 font-bold uppercase tracking-wider">Nível</th>
                 <th className="px-6 py-4 font-bold uppercase tracking-wider text-right">Ações</th>
@@ -234,16 +272,18 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
                   <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-fit">
                     <button
                       type="button"
-                      onClick={() => setDocType('CNPJ')}
-                      className={`px-4 py-1.5 rounded-md text-[10px] font-bold uppercase transition-all ${docType === 'CNPJ' ? 'bg-white dark:bg-slate-700 shadow-sm text-primary' : 'text-slate-500'}`}
+                      onClick={() => handleDocTypeChange('CNPJ')}
+                      className={`px-6 py-2 rounded-md text-[10px] font-bold uppercase transition-all flex items-center gap-2 ${docType === 'CNPJ' ? 'bg-white dark:bg-slate-700 shadow-sm text-primary' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
                     >
+                      <span className="material-icons-outlined text-sm">business</span>
                       CNPJ
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDocType('CPF')}
-                      className={`px-4 py-1.5 rounded-md text-[10px] font-bold uppercase transition-all ${docType === 'CPF' ? 'bg-white dark:bg-slate-700 shadow-sm text-primary' : 'text-slate-500'}`}
+                      onClick={() => handleDocTypeChange('CPF')}
+                      className={`px-6 py-2 rounded-md text-[10px] font-bold uppercase transition-all flex items-center gap-2 ${docType === 'CPF' ? 'bg-white dark:bg-slate-700 shadow-sm text-primary' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
                     >
+                      <span className="material-icons-outlined text-sm">person</span>
                       CPF
                     </button>
                   </div>
@@ -258,11 +298,14 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
                     value={editingClient.cnpj}
                     maxLength={docType === 'CPF' ? 14 : 18}
                     placeholder={docType === 'CPF' ? '000.000.000-00' : '00.000.000/0000-00'}
-                    onChange={e => setEditingClient({...editingClient, cnpj: e.target.value})}
+                    onChange={handleDocumentInputChange}
                     className="w-full bg-slate-50 dark:bg-slate-800 border-none rounded-xl py-2.5 px-4 text-sm font-mono focus:ring-2 focus:ring-primary dark:text-white transition-all"
                     required
                   />
-                  <p className="text-[10px] text-slate-400 italic">Limite para {docType}: {docType === 'CPF' ? '14' : '18'} caracteres com máscara.</p>
+                  <div className="flex justify-between items-center mt-1">
+                    <p className="text-[10px] text-slate-400 italic">Formato: {docType === 'CPF' ? '000.000.000-00' : '00.000.000/0000-00'}</p>
+                    <p className="text-[10px] font-bold text-primary">{editingClient.cnpj.length} / {docType === 'CPF' ? 14 : 18}</p>
+                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -275,6 +318,7 @@ const ClientsView: React.FC<ClientsViewProps> = ({ clients, onImportClients, onU
                     <option value="Simples Nacional">Simples Nacional</option>
                     <option value="Lucro Presumido">Lucro Presumido</option>
                     <option value="Lucro Real">Lucro Real</option>
+                    <option value="Isento / Pessoa Física">Isento / Pessoa Física</option>
                   </select>
                 </div>
 
